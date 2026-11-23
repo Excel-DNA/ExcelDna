@@ -32,6 +32,12 @@
     <DefineConstants>$(DefineConstants);USE_WINDOWS_FORMS</DefineConstants>
   </PropertyGroup>
 
+  <!-- Named delegate shapes are required by NativeAOT. Normal runtimes can
+       generate high-arity delegates on demand instead of shipping all 0-255. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0-windows'">
+    <Compile Remove="ExtendedFunc.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition=" '$(TargetFramework)' == 'net462' ">
     <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.VisualBasic" />

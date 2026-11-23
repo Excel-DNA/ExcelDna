@@ -150,7 +150,11 @@ namespace ExcelDna.Registration
         {
             try
             {
+#if AOT_COMPATIBLE
                 return Expression.Lambda(GetExtendedDelegateType(methodInfo), Expression.Call(methodInfo, paramExprs), methodInfo.Name, paramExprs);
+#else
+                return Expression.Lambda(Expression.Call(methodInfo, paramExprs), methodInfo.Name, paramExprs);
+#endif
             }
             catch (NotSupportedException ex) when (IsMissingNativeMetadata(ex))
             {
@@ -170,8 +174,10 @@ namespace ExcelDna.Registration
             IReadOnlyList<ParameterExpression> parameterList = parameters as IReadOnlyList<ParameterExpression> ?? parameters.ToList();
             try
             {
+#if AOT_COMPATIBLE
                 if (parameterList.Count > 16)
                     return Expr.Lambda(GetExtendedDelegateType(parameterList, body.Type), body, lambdaName, parameterList);
+#endif
 
                 return Expr.Lambda(body, lambdaName, parameterList);
             }
@@ -193,7 +199,6 @@ namespace ExcelDna.Registration
 #if AOT_COMPATIBLE
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2055:RequiresUnreferencedCode", Justification = "SourceGenerator roots required Expression<TDelegate> shapes")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL3050:RequiresDynamicCode", Justification = "SourceGenerator roots required Expression<TDelegate> shapes")]
-#endif
         private static Type GetExtendedDelegateType(MethodInfo methodInfo)
         {
             if (methodInfo.ReturnType != typeof(void))
@@ -216,10 +221,8 @@ namespace ExcelDna.Registration
             }
         }
 
-#if AOT_COMPATIBLE
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2055:RequiresUnreferencedCode", Justification = "SourceGenerator roots required Expression<TDelegate> shapes")]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL3050:RequiresDynamicCode", Justification = "SourceGenerator roots required Expression<TDelegate> shapes")]
-#endif
         private static Type GetExtendedDelegateType(IReadOnlyList<ParameterExpression> parameters, Type returnType)
         {
             if (returnType != typeof(void))
@@ -241,5 +244,6 @@ namespace ExcelDna.Registration
                 return genericBase.MakeGenericType(args);
             }
         }
+#endif
     }
 }

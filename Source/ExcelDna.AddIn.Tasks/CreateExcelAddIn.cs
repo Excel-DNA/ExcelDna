@@ -400,7 +400,12 @@ namespace ExcelDna.AddIn.Tasks
                 result = result.Replace("<DnaLibrary ", "<DnaLibrary " + "DisableAssemblyContextUnload=\"true\" ");
 
             if (CustomRuntimeConfiguration)
-                result = result.Replace("<DnaLibrary ", "<DnaLibrary " + $"CustomRuntimeConfiguration=\"{ProjectName}.runtimeconfig.json\" ");
+            {
+                string runtimeConfigName = !string.IsNullOrEmpty(TargetFileName)
+                    ? Path.GetFileNameWithoutExtension(TargetFileName)
+                    : ProjectName;
+                result = result.Replace("<DnaLibrary ", "<DnaLibrary " + $"CustomRuntimeConfiguration=\"{runtimeConfigName}.runtimeconfig.json\" ");
+            }
 
             if (!string.IsNullOrWhiteSpace(RollForward))
             {

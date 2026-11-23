@@ -22,6 +22,8 @@ build/
 [Bb]in/
 [Oo]bj/
 Package/nupkg/
+Package/ExcelDna.AddIn.NativeAOT/lib/
+Package/ExcelDna.AddIn.NativeAOT/analyzers/
 
 # Ignore NuGet Packages
 *.nupkg
