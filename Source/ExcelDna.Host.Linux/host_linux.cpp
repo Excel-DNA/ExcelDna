@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <dlfcn.h>
 #include <dirent.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -91,6 +92,8 @@ static std::string stemOf(const std::string& p)
 }
 
 
+static void InitPaths();
+
 // ---- the .dna file beside the .xll (the Windows host's dnainfo.cpp: root tag attributes only) ----
 struct DnaHeader
 {
@@ -122,7 +125,7 @@ static const DnaHeader& dnaHeader()
 	static bool read = false;
 	if (read) return header;
 	read = true;
-	if (xllPath.empty()) xllPath = ownPath();
+	InitPaths();
 	std::string path = dirOf(xllPath) + "/" + stemOf(xllPath) + ".dna";
 	FILE* f = fopen(path.c_str(), "rb");
 	if (!f) return header;
@@ -197,6 +200,52 @@ static const std::string& TempDirPath()
 		tempDir = mkdtemp(buf.data()) ? buf.data() : "/tmp";
 	}
 	return tempDir;
+}
+
+
+// ---- a packed add-in (exceldna-pack-linux): the assemblies and the .dna are appended to this very file ----
+// Unpacked into the temp directory; xllPath then names a .xll there, so everything the host and the managed loader
+// find "beside the .xll" is found.
+static void UnpackIfPacked(const std::string& self)
+{
+	FILE* f = fopen(self.c_str(), "rb");
+	if (!f) return;
+	char trailer[8 + 8 + 17];
+	if (fseek(f, -(long)sizeof trailer, SEEK_END) != 0 || fread(trailer, 1, sizeof trailer, f) != sizeof trailer ||
+		memcmp(trailer + 16, "EXCELDNAPACK-LNX", 17) != 0) { fclose(f); return; }
+	uint64_t offset, length;
+	memcpy(&offset, trailer, 8);
+	memcpy(&length, trailer + 8, 8);
+	std::string dir = TempDirPath();
+	fseek(f, (long)offset, SEEK_SET);
+	uint64_t consumed = 0;
+	while (consumed < length)
+	{
+		uint32_t nameLength;
+		uint64_t size;
+		if (fread(&nameLength, 4, 1, f) != 1 || nameLength > 255) break;
+		std::string name(nameLength, '\0');
+		if (fread(&name[0], 1, nameLength, f) != nameLength || fread(&size, 8, 1, f) != 1) break;
+		std::vector<char> data(size);
+		if (size && fread(data.data(), 1, size, f) != size) break;
+		consumed += 4 + nameLength + 8 + size;
+		if (name.find('/') != std::string::npos || name == "..") continue;
+		if (FILE* o = fopen((dir + "/" + name).c_str(), "wb")) { fwrite(data.data(), 1, size, o); fclose(o); }
+	}
+	fclose(f);
+	// The managed loader finds the add-in's files beside this path and registers functions against it: a link to the
+	// real file in the unpacked directory serves both (the C API dispatcher resolves the module by file identity).
+	std::string link = dir + "/" + stemOf(self) + ".xll";
+	if (symlink(self.c_str(), link.c_str()) == 0) xllPath = link;
+}
+
+static bool pathsReady = false;
+static void InitPaths()
+{
+	if (pathsReady) return;
+	pathsReady = true;
+	if (xllPath.empty()) xllPath = ownPath();
+	UnpackIfPacked(xllPath);
 }
 
 // Load CoreCLR and return the managed load_assembly_and_get_function_pointer.
@@ -291,7 +340,7 @@ static XlAddInExportInfo* CreateExportInfo()
 static bool EnsureInitialized()
 {
 	if (pExportInfo) return true;
-	if (xllPath.empty()) xllPath = ownPath();
+	InitPaths();
 	XlAddInExportInfo* info = CreateExportInfo();
 	if (!loadAndRun(info)) { delete info; return false; }
 	pExportInfo = info;
@@ -361,7 +410,7 @@ EXPORT LPXLOPER12 xlAddInManagerInfo12(LPXLOPER12 pXloper)
 	result.val.err = xlerrValue;
 	if (pXloper && pXloper->xltype == xltypeNum && pXloper->val.num == 1.0)
 	{
-		if (xllPath.empty()) xllPath = ownPath();
+		InitPaths();
 		std::string stem = dnaHeader().name.empty() ? stemOf(xllPath) : dnaHeader().name;   // the .dna Name, else the file name
 		size_t length = std::min<size_t>(stem.size(), 254);
 		name[0] = (char16_t)length;
