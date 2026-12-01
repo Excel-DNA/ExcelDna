@@ -8,6 +8,12 @@
          ExcelDnaLinuxPackedName  the packed file's name without extension (default $(AssemblyName))
          ExcelDnaLinuxPackDependencies  pack the add-in's managed dependencies (copy-local .dll files) too (default true)
        Output: $(OutDir)packed/$(ExcelDnaLinuxPackedName).xll -->
+  <!-- From the NuGet package (ExcelDna.AddIn.Linux): the host, the task and the managed assemblies lie beside this file's build/ folder. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)../tools/ExcelDna.ManagedHost.dll')">
+    <ExcelDnaLinuxHost Condition="'$(ExcelDnaLinuxHost)' == ''">$(MSBuildThisFileDirectory)../runtimes/linux-x64/native/ExcelDna.Host.Linux.so</ExcelDnaLinuxHost>
+    <ExcelDnaLinuxTasks Condition="'$(ExcelDnaLinuxTasks)' == ''">$(MSBuildThisFileDirectory)../tools/tasks/ExcelDna.AddIn.Tasks.Linux.dll</ExcelDnaLinuxTasks>
+    <ExcelDnaLinuxManaged Condition="'$(ExcelDnaLinuxManaged)' == ''">$(MSBuildThisFileDirectory)../tools</ExcelDnaLinuxManaged>
+  </PropertyGroup>
   <UsingTask TaskName="ExcelDna.AddIn.Tasks.Linux.PackExcelAddInLinux" AssemblyFile="$(ExcelDnaLinuxTasks)" Condition="'$(ExcelDnaLinuxTasks)' != ''" />
   <PropertyGroup>
     <ExcelDnaLinuxDna Condition="'$(ExcelDnaLinuxDna)' == '' And Exists('$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna')">$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna</ExcelDnaLinuxDna>

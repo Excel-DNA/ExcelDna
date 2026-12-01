@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The ExcelDna.AddIn.Linux NuGet package (dc-viod1): everything a Linux add-in project needs from one PackageReference.
+       Build the pieces first (migration/exceldna-linux/build.sh in DnaCalc does) and name their directory in ExcelDnaLinuxBuild:
+         $(ExcelDnaLinuxBuild)/ExcelDna.Host.Linux.so                        the ELF host (host_linux.cpp)
+         $(ExcelDnaLinuxBuild)/managed/                                      ExcelDna.ManagedHost/Loader/Integration.dll
+         $(ExcelDnaLinuxBuild)/tasks/ExcelDna.AddIn.Tasks.Linux.dll          the packing task
+       dotnet pack -p:ExcelDnaLinuxBuild=<dir> -o <feed> -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>ExcelDna.AddIn.Linux</PackageId>
+    <Version>0.1.0-linux</Version>
+    <Authors>Govert van Drimmelen</Authors>
+    <Description>Excel-DNA add-ins on Linux: the ELF host, managed loader and the packing task; one PackageReference makes the add-in project produce a packed .xll.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <NoWarn>$(NoWarn);NU5128;NU5100;NU5110;NU5111</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\Source\ExcelDna.Host.Linux\ExcelDna.AddIn.Linux.targets" Pack="true" PackagePath="build\ExcelDna.AddIn.Linux.targets" />
+    <None Include="$(ExcelDnaLinuxBuild)/ExcelDna.Host.Linux.so" Pack="true" PackagePath="runtimes/linux-x64/native/ExcelDna.Host.Linux.so" />
+    <None Include="$(ExcelDnaLinuxBuild)/managed/ExcelDna.ManagedHost.dll;$(ExcelDnaLinuxBuild)/managed/ExcelDna.Loader.dll;$(ExcelDnaLinuxBuild)/managed/ExcelDna.Integration.dll" Pack="true" PackagePath="tools" />
+    <None Include="$(ExcelDnaLinuxBuild)/tasks/ExcelDna.AddIn.Tasks.Linux.dll" Pack="true" PackagePath="tools/tasks" />
+    <!-- The add-in compiles against ExcelDna.Integration. -->
+    <None Include="$(ExcelDnaLinuxBuild)/managed/ExcelDna.Integration.dll" Pack="true" PackagePath="lib/net6.0" />
+  </ItemGroup>
+
+</Project>

@@ -54,6 +54,9 @@ namespace ExcelDna.AddIn.Tasks.Linux
                 foreach (string path in files)
                 {
                     string name = Path.GetFileName(path);
+                    // The host looks for its .dna beside the .xll under the .xll's own name (Windows: the packed resource "__MAIN__").
+                    if (string.Equals(Path.GetExtension(name), ".dna", StringComparison.OrdinalIgnoreCase))
+                        name = Path.GetFileNameWithoutExtension(outputFileName) + ".dna";
                     if (!names.Add(name)) throw new ArgumentException("two files to pack are named " + name);
                     byte[] data = File.ReadAllBytes(path);
                     byte[] nameBytes = Encoding.UTF8.GetBytes(name);
