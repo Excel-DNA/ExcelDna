@@ -1,0 +1,20 @@
+<Project>
+  <!-- Excel-DNA on Linux (dc-viod1): after Build, pack the add-in into one ELF .xll (the ExcelDnaPack step off Windows).
+       Set in the add-in project (or on the command line):
+         ExcelDnaLinuxHost     the ELF host built from host_linux.cpp (libExcelDna.Host.Linux .so)
+         ExcelDnaLinuxPackTool the exceldna-pack-linux executable built from pack_linux.cpp
+         ExcelDnaLinuxManaged  directory holding ExcelDna.ManagedHost.dll, ExcelDna.Loader.dll, ExcelDna.Integration.dll
+         ExcelDnaLinuxDna      the add-in's .dna file (default $(MSBuildProjectDirectory)/$(AssemblyName).dna)
+       Output: $(OutDir)packed/$(AssemblyName).xll -->
+  <PropertyGroup>
+    <ExcelDnaLinuxDna Condition="'$(ExcelDnaLinuxDna)' == ''">$(MSBuildProjectDirectory)/$(AssemblyName).dna</ExcelDnaLinuxDna>
+  </PropertyGroup>
+  <Target Name="ExcelDnaPackLinux" AfterTargets="Build" Condition="'$(ExcelDnaLinuxHost)' != '' And '$(ExcelDnaLinuxPackTool)' != ''">
+    <PropertyGroup>
+      <_PackDir>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)exceldna-pack</_PackDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(_PackDir);$(OutDir)packed" />
+    <Copy SourceFiles="$(ExcelDnaLinuxDna)" DestinationFiles="$(_PackDir)/$(AssemblyName).dna" />
+    <Exec Command="&quot;$(ExcelDnaLinuxPackTool)&quot; &quot;$(ExcelDnaLinuxHost)&quot; &quot;$(OutDir)packed/$(AssemblyName).xll&quot; &quot;$(ExcelDnaLinuxManaged)/ExcelDna.ManagedHost.dll&quot; &quot;$(ExcelDnaLinuxManaged)/ExcelDna.Loader.dll&quot; &quot;$(ExcelDnaLinuxManaged)/ExcelDna.Integration.dll&quot; &quot;$(OutDir)$(AssemblyName).dll&quot; &quot;$(_PackDir)/$(AssemblyName).dna&quot;" />
+  </Target>
+</Project>
