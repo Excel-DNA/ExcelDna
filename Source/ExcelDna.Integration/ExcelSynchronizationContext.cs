@@ -27,7 +27,7 @@ namespace ExcelDna.Integration
     {
         public override void Post(SendOrPostCallback d, object state)
         {
-            SynchronizationManager.RunMacroSynchronization.RunAsMacroAsync(d, state);
+            SynchronizationManager.QueueAsMacro(d, state);
         }
 
         public override void Send(SendOrPostCallback d, object state)
@@ -56,11 +56,58 @@ namespace ExcelDna.Integration
             if (Available) Win32SynchronizationManager.Uninstall();
         }
 
+        // Linux (dc-viod1): QueueAsMacro needs no Excel message loop here. Queued actions run one at a time, in order, on a pool
+        // thread, outside any Excel macro context (the C API has no command frame to run them in, so XlCall from an action refuses).
+        // RTD (IsInstalled) stays unavailable.
+        internal static void QueueAsMacro(SendOrPostCallback d, object state)
+        {
+            if (Available) RunMacroSynchronization.RunAsMacroAsync(d, state);
+            else PoolMacroQueue.Post(d, state);
+        }
+
         internal static bool IsInstalled { get { return Available && Win32SynchronizationManager.IsInstalled; } }
 
         internal static RtdUpdateSynchronization RtdUpdateSynchronization { get { return Available ? Win32SynchronizationManager.RtdUpdateSynchronization : null; } }
 
         internal static RunMacroSynchronization RunMacroSynchronization { get { return Available ? Win32SynchronizationManager.RunMacroSynchronization : null; } }
+    }
+
+    internal static class PoolMacroQueue
+    {
+        static readonly object _lock = new object();
+        static readonly Queue<KeyValuePair<SendOrPostCallback, object>> _queue = new Queue<KeyValuePair<SendOrPostCallback, object>>();
+        static bool _draining;
+
+        internal static void Post(SendOrPostCallback d, object state)
+        {
+            lock (_lock)
+            {
+                _queue.Enqueue(new KeyValuePair<SendOrPostCallback, object>(d, state));
+                if (_draining) return;
+                _draining = true;
+            }
+            ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+        }
+
+        static void Drain()
+        {
+            while (true)
+            {
+                KeyValuePair<SendOrPostCallback, object> work;
+                lock (_lock)
+                {
+                    if (_queue.Count == 0) { _draining = false; return; }
+                    work = _queue.Dequeue();
+                }
+                try { work.Key(work.Value); }
+                catch (Exception ex)
+                {
+                    UnhandledExceptionHandler handler = ExcelIntegration.GetRegisterUnhandledExceptionHandler();
+                    try { if (handler != null) handler(ex); else Logger.Runtime.Error(ex, "Unhandled exception in async delegate call."); }
+                    catch (Exception uehex) { Logger.Runtime.Error(uehex, "Unhandled exception in UnhandledExceptionHandler after async delegate call."); }
+                }
+            }
+        }
     }
 
     internal static class Win32SynchronizationManager

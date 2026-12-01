@@ -148,7 +148,7 @@ namespace ExcelDna.Integration
 
         public static void QueueAsMacro(SendOrPostCallback callback, object state)
         {
-            SynchronizationManager.RunMacroSynchronization.RunAsMacroAsync(callback, state);
+            SynchronizationManager.QueueAsMacro(callback, state);
         }
 
         public static Task QueueMacroTask(string macroName)
