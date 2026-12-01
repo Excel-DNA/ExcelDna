@@ -22,7 +22,8 @@ namespace ExcelDna.ManagedHost
             _basePath = basePath;
 
 #if !AOT_COMPATIBLE
-            _resolver = new AssemblyDependencyResolver(basePath);
+            // The Windows .xll is itself the component path; the Linux host is an ELF library, so resolve beside this assembly.
+            _resolver = new AssemblyDependencyResolver(OperatingSystem.IsWindows() ? basePath : typeof(ExcelDnaAssemblyLoadContext).Assembly.Location);
 #endif
 
 #if DEBUG

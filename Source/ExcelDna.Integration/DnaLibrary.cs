@@ -422,7 +422,18 @@ namespace ExcelDna.Integration
             _addIns.Clear();
         }
 
+        // Linux (dc-viod1): ribbons, command bars and COM add-ins need Excel's COM object model and System.Drawing.
+        // The wrappers keep those types out of any method compiled where they do not exist; custom UI is not available.
         internal void LoadCustomUI()
+        {
+            if (OperatingSystem.IsWindows())
+                LoadCustomUIWindows();
+            else
+                Logger.Initialization.Info("Custom UI (ribbons, command bars, COM add-ins) is not available on this platform.");
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void LoadCustomUIWindows()
         {
             bool uiLoaded = false;
 
@@ -484,6 +495,13 @@ namespace ExcelDna.Integration
 
         internal void UnloadCustomUI()
         {
+            if (OperatingSystem.IsWindows())
+                UnloadCustomUIWindows();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void UnloadCustomUIWindows()
+        {
             // This is safe, even if no Com Add-Ins were loaded.
             ExcelComAddInHelper.UnloadComAddIns();
             ExcelCommandBarUtil.UnloadCommandBars();
@@ -513,7 +531,9 @@ namespace ExcelDna.Integration
             _xllPathPathInfo = new FileInfo(xllPath);
             _IsNativeAOTActive = isNativeAOTActive;
 #if USE_WINDOWS_FORMS
-            Logging.LogDisplay.CreateInstance();
+            // Linux (dc-viod1): the log window is WinForms; trace output goes to the other listeners.
+            if (OperatingSystem.IsWindows())
+                Logging.LogDisplay.CreateInstance();
 #endif
             Logger.Initialization.Verbose("Enter DnaLibrary.InitializeRootLibrary");
             byte[] dnaBytes = ExcelIntegration.GetDnaFileBytes("__MAIN__");

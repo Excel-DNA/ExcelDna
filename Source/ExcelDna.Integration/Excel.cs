@@ -58,6 +58,13 @@ namespace ExcelDna.Integration
 
             // NOTE: Sequence here is important - Getting the Window Handle sometimes uses the _mainNativeThreadId
             _mainManagedThreadId = Thread.CurrentThread.ManagedThreadId;
+            // Linux (dc-viod1): no Win32 threads or windows; the host application has no Excel main window to find.
+            if (!OperatingSystem.IsWindows())
+            {
+                _mainWindowHandle = IntPtr.Zero;
+                checkForIllegalCrossThreadCalls = false;
+                return;
+            }
             _mainNativeThreadId = GetCurrentThreadId();
 
             // Under Excel 2013 we have a problem, the window is not stable.

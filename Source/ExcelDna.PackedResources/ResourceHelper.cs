@@ -325,6 +325,9 @@ internal static class ResourceHelper
         {
             // CAREFUL: Can't log here yet as this method is called during Integration.Initialize()
             // Logger.Initialization.Info("LoadResourceBytes for resource {0} of type {1}", resourceName, typeName);
+            // Linux (dc-viod1): the native host is an ELF library with no PE resources; add-in files are read from disk.
+            if (!System.OperatingSystem.IsWindows())
+                return null;
             IntPtr hResInfo = FindResource(hModule, resourceName, typeName);
             if (hResInfo == IntPtr.Zero)
             {

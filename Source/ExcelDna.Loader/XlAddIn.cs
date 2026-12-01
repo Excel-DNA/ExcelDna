@@ -290,6 +290,8 @@ namespace ExcelDna.Loader
             {
                 // Can't use logging, xlcAlert and xlcMessage with length >220 here
                 string message = string.Format("ExcelDna add-in InitializeIntegration failed - {1} - {0}", PathXll, e.Message);
+                // Linux (dc-viod1): there is no Excel status bar to carry the message, so the host's stderr does.
+                if (!OperatingSystem.IsWindows()) Console.Error.WriteLine(message + Environment.NewLine + e);
                 object xlCallResult;
                 XlCallImpl.TryExcelImpl(XlCallImpl.xlcMessage, out xlCallResult /*Ignore*/ , true, message.Substring(0, Math.Min(message.Length, 220)));
                 result = 0;

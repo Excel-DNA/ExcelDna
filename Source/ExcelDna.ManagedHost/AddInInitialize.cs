@@ -41,8 +41,8 @@ namespace ExcelDna.ManagedHost
             UnloadALC();
             ProcessStartupHooks();
 
-            string pathXll = Marshal.PtrToStringUni((IntPtr)pPathXLL);
-            string tempDirPath = Marshal.PtrToStringUni((IntPtr)pTempDirPath);
+            string pathXll = PtrToString((IntPtr)pPathXLL);
+            string tempDirPath = PtrToString((IntPtr)pTempDirPath);
             _alc = new ExcelDnaAssemblyLoadContext(pathXll, disableAssemblyContextUnload == 0);
             AssemblyManager.Initialize((IntPtr)hModuleXll, pathXll, _alc, Path.Combine(tempDirPath, "ExcelDna.ManagedHost"));
             var loaderAssembly = _alc.LoadFromAssemblyName(new AssemblyName("ExcelDna.Loader"));
@@ -62,8 +62,8 @@ namespace ExcelDna.ManagedHost
             UnloadALC();
             ProcessStartupHooks();
 
-            string pathXll = Marshal.PtrToStringUni((IntPtr)pPathXLL);
-            string tempDirPath = Marshal.PtrToStringUni((IntPtr)pTempDirPath);
+            string pathXll = PtrToString((IntPtr)pPathXLL);
+            string tempDirPath = PtrToString((IntPtr)pTempDirPath);
             _alc = new ExcelDnaAssemblyLoadContext(pathXll, disableAssemblyContextUnload == 0);
             AssemblyManager.Initialize((IntPtr)hModuleXll, pathXll, _alc, Path.Combine(tempDirPath, "ExcelDna.ManagedHost.NativeAOT"));
             SetDllImportResolver(entryAssembly);
@@ -76,6 +76,9 @@ namespace ExcelDna.ManagedHost
             return initOK ? (short)1 : (short)0;
         }
 #endif
+
+        // The Windows host passes UTF-16 paths; the Linux host (ExcelDna.Host.Linux) passes UTF-8.
+        private static string PtrToString(IntPtr p) => OperatingSystem.IsWindows() ? Marshal.PtrToStringUni(p) : Marshal.PtrToStringUTF8(p);
 
         private static void UnloadALC()
         {

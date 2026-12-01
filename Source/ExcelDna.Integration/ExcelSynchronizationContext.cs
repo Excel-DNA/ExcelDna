@@ -38,11 +38,37 @@ namespace ExcelDna.Integration
 
     // Just a this wrapper for the SynchronizationWindow - manages install / uninstall of the single instance, 
     // and access to the single instance.
+    // Linux (dc-viod1): there is no Excel message loop to install a window on. This facade answers "not installed" there, so
+    // ExcelAsyncUtil.QueueAsMacro and RTD update notification report themselves unavailable, and keeps the window type
+    // (a WinForms/Win32 NativeWindow) out of every method the JIT compiles on a platform without it.
     internal static class SynchronizationManager
+    {
+        static bool Available { get { return OperatingSystem.IsWindows(); } }
+
+        internal static void Install(bool isAutoOpen)
+        {
+            if (Available) Win32SynchronizationManager.Install(isAutoOpen);
+            else Logger.Initialization.Info("SynchronizationManager - not installed (no Excel message loop on this platform)");
+        }
+
+        internal static void Uninstall()
+        {
+            if (Available) Win32SynchronizationManager.Uninstall();
+        }
+
+        internal static bool IsInstalled { get { return Available && Win32SynchronizationManager.IsInstalled; } }
+
+        internal static RtdUpdateSynchronization RtdUpdateSynchronization { get { return Available ? Win32SynchronizationManager.RtdUpdateSynchronization : null; } }
+
+        internal static RunMacroSynchronization RunMacroSynchronization { get { return Available ? Win32SynchronizationManager.RunMacroSynchronization : null; } }
+    }
+
+    internal static class Win32SynchronizationManager
     {
         static SynchronizationWindow _syncWindow;
 
         // Called from the Initialize (loading COM /RTD server) and/or from AutoOpen
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         internal static void Install(bool isAutoOpen)
         {
             if (!ExcelDnaUtil.IsMainThread)
@@ -62,6 +88,7 @@ namespace ExcelDna.Integration
             }
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         internal static void Uninstall()
         {
             if (_syncWindow != null)
@@ -75,11 +102,13 @@ namespace ExcelDna.Integration
 
         internal static bool IsInstalled
         {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
             get { return (_syncWindow != null && _syncWindow.RunMacroSynchronization.IsRegistered); }
         }
 
         internal static RtdUpdateSynchronization RtdUpdateSynchronization
         {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
             get
             {
                 if (_syncWindow != null)
@@ -91,6 +120,7 @@ namespace ExcelDna.Integration
 
         internal static RunMacroSynchronization RunMacroSynchronization
         {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
             get
             {
                 if (_syncWindow != null && _syncWindow.RunMacroSynchronization.IsRegistered)

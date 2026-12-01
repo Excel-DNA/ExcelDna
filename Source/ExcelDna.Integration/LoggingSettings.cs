@@ -30,6 +30,9 @@ namespace ExcelDna.Logging
 
         private static string GetCustomSetting(string environmentName, string registryName)
         {
+            // Linux (dc-viod1): no registry; the EXCELDNA_DIAGNOSTICS_* environment variables are the only source.
+            if (!OperatingSystem.IsWindows())
+                return Environment.GetEnvironmentVariable($"EXCELDNA_DIAGNOSTICS_{environmentName}");
             return Environment.GetEnvironmentVariable($"EXCELDNA_DIAGNOSTICS_{environmentName}") ??
                 (Registry.GetValue(@"HKEY_CURRENT_USER\Software\ExcelDna\Diagnostics", registryName, null) as string ??
                 Registry.GetValue(@"HKEY_LOCAL_MACHINE\Software\ExcelDna\Diagnostics", registryName, null) as string);

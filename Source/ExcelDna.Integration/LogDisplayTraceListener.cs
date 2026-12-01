@@ -53,7 +53,8 @@ namespace ExcelDna.Logging
             string header = string.Format(CultureInfo.InvariantCulture, "{0} [{1}] ", idDescription, eventType.ToString());
             base.TraceEvent(eventCache, source, eventType, id, header + format, args);
 
-            if (eventType == TraceEventType.Error || eventType == TraceEventType.Critical)
+            // Linux (dc-viod1): the log window is WinForms (reported through stderr instead, see WriteLine).
+            if ((eventType == TraceEventType.Error || eventType == TraceEventType.Critical) && OperatingSystem.IsWindows())
                 LogDisplay.Show();
         }
 
@@ -69,6 +70,11 @@ namespace ExcelDna.Logging
         {
             try
             {
+                if (!OperatingSystem.IsWindows())
+                {
+                    Console.Error.WriteLine(message);
+                    return;
+                }
                 LogDisplay.RecordLine(message);
             }
             catch (Exception e)
