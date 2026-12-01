@@ -56,6 +56,8 @@ extern "C" { __attribute__((visibility("hidden"))) PFN thunks[EXPORT_COUNT]; }
 
 static XlAddInExportInfo* pExportInfo = nullptr;
 static DnaCalcMdCallBack12 hostCallback = nullptr;
+// The host's doorbell for queued macros (dc-f3f0p): callable from any thread; the host runs the macro on its own thread.
+static void (*hostPostMacro)(const char16_t*) = nullptr;
 static bool removed = false;
 static bool autoOpened = false;
 static std::string xllPath;
@@ -350,6 +352,16 @@ static bool EnsureInitialized()
 }
 
 extern "C" {
+
+EXPORT void DnaCalcBindPostMacro(void (*post)(const char16_t*)) { hostPostMacro = post; }
+
+// The managed side finds this export in the .xll and rings it (SynchronizationManager.QueueAsMacro): returns 0 when the host has no doorbell.
+EXPORT int DnaCalcPostMacro(const char16_t* macroName)
+{
+	if (!hostPostMacro) return 0;
+	hostPostMacro(macroName);
+	return 1;
+}
 
 EXPORT void DnaCalcBindMdCallBack12(DnaCalcMdCallBack12 callback)
 {

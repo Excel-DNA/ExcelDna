@@ -48,12 +48,17 @@ namespace ExcelDna.Integration
         internal static void Install(bool isAutoOpen)
         {
             if (Available) Win32SynchronizationManager.Install(isAutoOpen);
-            else Logger.Initialization.Info("SynchronizationManager - not installed (no Excel message loop on this platform)");
+            else
+            {
+                PoolMacroQueue.Register(isAutoOpen);
+                Logger.Initialization.Info("SynchronizationManager - not installed (no Excel message loop on this platform)");
+            }
         }
 
         internal static void Uninstall()
         {
             if (Available) Win32SynchronizationManager.Uninstall();
+            else PoolMacroQueue.Unregister();
         }
 
         // Linux (dc-viod1): QueueAsMacro needs no Excel message loop here. Queued actions run one at a time, in order, on a pool
@@ -72,21 +77,82 @@ namespace ExcelDna.Integration
         internal static RunMacroSynchronization RunMacroSynchronization { get { return Available ? Win32SynchronizationManager.RunMacroSynchronization : null; } }
     }
 
+    // Linux (dc-viod1, dc-f3f0p): the macro queue. Excel runs a queued action as a macro: it posts a window message and calls
+    // Application.Run on SyncMacro. Here the add-in registers SyncMacro (xlfRegister type 2) at xlAutoOpen and rings the host's
+    // doorbell (DnaCalcPostMacro, exported by the native host) from any thread; the host then runs SyncMacro in a command frame
+    // on its own thread, where XlCall works. A host without a doorbell gets the actions on a pool thread, in order, outside any
+    // Excel macro context (XlCall from them refuses).
     internal static class PoolMacroQueue
     {
         static readonly object _lock = new object();
         static readonly Queue<KeyValuePair<SendOrPostCallback, object>> _queue = new Queue<KeyValuePair<SendOrPostCallback, object>>();
-        static bool _draining;
+        static bool _draining;     // a pool drain is scheduled or running
+        static bool _rung;         // the doorbell rang and SyncMacro has not yet emptied the queue
+        static string _macroName;  // the registered SyncMacro, null until registered
+        static Func<string, bool> _doorbell;
+
+        internal static void Register(bool isAutoOpen)
+        {
+            if (!isAutoOpen || _macroName != null) return;
+            _doorbell = FindDoorbell();
+            if (_doorbell == null)
+            {
+                Logger.Initialization.Info("SynchronizationManager - the host has no macro doorbell: queued macros run on a pool thread");
+                return;
+            }
+            string name = "SyncMacro_" + ExcelDnaUtil.XllGuid.ToString("N");
+            ExcelIntegration.SetSyncMacro(SyncMacro);
+            object result;
+            XlCall.TryExcel(XlCall.xlfRegister, out result, DnaLibrary.XllPath, "SyncMacro", ">B", name, "value", 2);
+            if (result is double) _macroName = name;
+            else Logger.Initialization.Error("SynchronizationManager - SyncMacro registration failed: queued macros run on a pool thread");
+        }
+
+        static Func<string, bool> FindDoorbell()
+        {
+            try
+            {
+                IntPtr library = NativeLibrary.Load(DnaLibrary.XllPath);
+                IntPtr export;
+                if (!NativeLibrary.TryGetExport(library, "DnaCalcPostMacro", out export)) return null;
+                return Marshal.GetDelegateForFunctionPointer<PostMacroDelegate>(export).Invoke;
+            }
+            catch (Exception ex)
+            {
+                Logger.Initialization.Warn("SynchronizationManager - doorbell lookup failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate bool PostMacroDelegate([MarshalAs(UnmanagedType.LPWStr)] string macroName);
+
+        internal static void Unregister()
+        {
+            _macroName = null;
+        }
 
         internal static void Post(SendOrPostCallback d, object state)
         {
+            bool ring = false, pool = false;
             lock (_lock)
             {
                 _queue.Enqueue(new KeyValuePair<SendOrPostCallback, object>(d, state));
-                if (_draining) return;
-                _draining = true;
+                if (_macroName != null) { if (!_rung) _rung = ring = true; }
+                else if (!_draining) _draining = pool = true;
             }
-            ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+            if (ring && !_doorbell(_macroName))
+            {
+                lock (_lock) { _rung = false; _macroName = null; _draining = pool = true; }
+            }
+            if (pool) ThreadPool.UnsafeQueueUserWorkItem(_ => Drain(), null);
+        }
+
+        // SyncMacro: the host runs it in a command frame; run everything queued.
+        static void SyncMacro(double _unused_)
+        {
+            lock (_lock) { _rung = false; }
+            Drain();
         }
 
         static void Drain()
