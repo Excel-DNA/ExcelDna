@@ -5,6 +5,7 @@
 //  Excel12 callback through DnaCalcBindMdCallBack12 before xlAutoOpen, as for any add-in built from the portable header.
 //  Not built on Windows. Strings passed to managed code are UTF-8 here, UTF-16 in the Windows host.
 #include "xlcall.h"
+#include <ctype.h>
 #include <dlfcn.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -89,6 +90,60 @@ static std::string stemOf(const std::string& p)
 	return i == std::string::npos ? f : f.substr(0, i);
 }
 
+
+// ---- the .dna file beside the .xll (the Windows host's dnainfo.cpp: root tag attributes only) ----
+struct DnaHeader
+{
+	std::string name, runtimeVersion, rollForward, runtimeFrameworkVersion, customRuntimeConfiguration;
+	bool found = false;
+};
+
+// Value of attribute `name` in `tag` (single or double quoted); the character before the name must be white space,
+// which the Windows reader does not check (it would match XXXName="..." for Name).
+static bool attributeValue(const std::string& tag, const std::string& name, std::string& value)
+{
+	size_t at = 0;
+	while ((at = tag.find(name + "=", at)) != std::string::npos)
+	{
+		if (at > 0 && !isspace((unsigned char)tag[at - 1])) { at += name.size(); continue; }
+		size_t q = at + name.size() + 1;
+		if (q >= tag.size() || (tag[q] != '"' && tag[q] != '\'')) return false;
+		size_t end = tag.find(tag[q], q + 1);
+		if (end == std::string::npos) return false;
+		value = tag.substr(q + 1, end - q - 1);
+		return true;
+	}
+	return false;
+}
+
+static const DnaHeader& dnaHeader()
+{
+	static DnaHeader header;
+	static bool read = false;
+	if (read) return header;
+	read = true;
+	if (xllPath.empty()) xllPath = ownPath();
+	std::string path = dirOf(xllPath) + "/" + stemOf(xllPath) + ".dna";
+	FILE* f = fopen(path.c_str(), "rb");
+	if (!f) return header;
+	std::string text;
+	char buf[4096];
+	size_t n;
+	while ((n = fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
+	fclose(f);
+	size_t start = text.find("<DnaLibrary");
+	size_t end = start == std::string::npos ? start : text.find('>', start);
+	if (end == std::string::npos) return header;
+	std::string root = text.substr(start, end - start + 1);
+	header.found = true;
+	attributeValue(root, "Name", header.name);
+	attributeValue(root, "RuntimeVersion", header.runtimeVersion);
+	attributeValue(root, "RollForward", header.rollForward);
+	attributeValue(root, "RuntimeFrameworkVersion", header.runtimeFrameworkVersion);
+	attributeValue(root, "CustomRuntimeConfiguration", header.customRuntimeConfiguration);
+	return header;
+}
+
 // Version-sort the numeric directories under <root>/host/fxr and return the newest libhostfxr.so.
 static std::string hostfxrUnder(const std::string& root)
 {
@@ -156,16 +211,29 @@ static load_assembly_and_get_function_pointer_fn getLoadAssembly()
 	auto close = (hostfxr_close_fn)dlsym(lib, "hostfxr_close");
 	if (!init || !getDelegate || !close) { ShowHostError("hostfxr is missing an export."); return nullptr; }
 
-	// <add-in>.runtimeconfig.json beside the .xll wins; otherwise Microsoft.NETCore.App rolled forward to the newest installed major.
-	std::string config = dirOf(xllPath) + "/" + stemOf(xllPath) + ".runtimeconfig.json";
-	if (!fileExists(config))
+	// The .dna options, as the Windows host applies them: CustomRuntimeConfiguration names a runtimeconfig.json beside the .xll;
+	// otherwise one is written from RuntimeVersion (major, default 6), RuntimeFrameworkVersion and RollForward.
+	// Without a RollForward the Linux default is LatestMajor (the Windows host leaves hostfxr's default, Minor).
+	// Next to the .xll, <add-in>.runtimeconfig.json is used when the .dna names nothing.
+	const DnaHeader& dna = dnaHeader();
+	std::string config;
+	if (!dna.customRuntimeConfiguration.empty() && fileExists(dirOf(xllPath) + "/" + dna.customRuntimeConfiguration))
+		config = dirOf(xllPath) + "/" + dna.customRuntimeConfiguration;
+	else if (dna.customRuntimeConfiguration.empty() && fileExists(dirOf(xllPath) + "/" + stemOf(xllPath) + ".runtimeconfig.json"))
+		config = dirOf(xllPath) + "/" + stemOf(xllPath) + ".runtimeconfig.json";
+	else
 	{
+		int major = 6;
+		if (dna.runtimeVersion.size() > 1 && dna.runtimeVersion[0] == 'v' && isdigit((unsigned char)dna.runtimeVersion[1]))
+			major = atoi(dna.runtimeVersion.c_str() + 1);
+		if (major < 6) major = 6;   // v4.0 names the .NET Framework: not hostable here, so the .NET 6 floor applies
+		std::string version = !dna.runtimeFrameworkVersion.empty() ? dna.runtimeFrameworkVersion : std::to_string(major) + ".0.0";
+		std::string roll = !dna.rollForward.empty() ? dna.rollForward : "LatestMajor";
 		config = TempDirPath() + "/ExcelDna.Host.runtimeconfig.json";
 		FILE* f = fopen(config.c_str(), "w");
 		if (!f) { ShowHostError("Saving ExcelDna.Host.runtimeconfig.json failed."); return nullptr; }
-		const char* text = "{\n  \"runtimeOptions\": {\n    \"tfm\": \"net6.0\",\n    \"rollForward\": \"LatestMajor\",\n"
-			"    \"framework\": { \"name\": \"Microsoft.NETCore.App\", \"version\": \"6.0.0\" }\n  }\n}\n";
-		fputs(text, f);
+		fprintf(f, "{\n  \"runtimeOptions\": {\n    \"tfm\": \"net%d.0\",\n    \"rollForward\": \"%s\",\n"
+			"    \"framework\": { \"name\": \"Microsoft.NETCore.App\", \"version\": \"%s\" }\n  }\n}\n", major, roll.c_str(), version.c_str());
 		fclose(f);
 	}
 	hostfxr_handle cxt = nullptr;
@@ -294,7 +362,7 @@ EXPORT LPXLOPER12 xlAddInManagerInfo12(LPXLOPER12 pXloper)
 	if (pXloper && pXloper->xltype == xltypeNum && pXloper->val.num == 1.0)
 	{
 		if (xllPath.empty()) xllPath = ownPath();
-		std::string stem = stemOf(xllPath);   // The Windows host reads the .dna Name attribute; the file name stands in.
+		std::string stem = dnaHeader().name.empty() ? stemOf(xllPath) : dnaHeader().name;   // the .dna Name, else the file name
 		size_t length = std::min<size_t>(stem.size(), 254);
 		name[0] = (char16_t)length;
 		for (size_t i = 0; i < length; i++) name[1 + i] = (unsigned char)stem[i];
