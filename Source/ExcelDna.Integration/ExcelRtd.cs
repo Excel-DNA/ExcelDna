@@ -140,9 +140,18 @@ namespace ExcelDna.Integration.Rtd
 
                     try
                     {
-                        singletonClassFactoryRegistration = new SingletonClassFactoryRegistration(rtdServer, clsId);
-                        progIdRegistration = new ProgIdRegistration(progIdRegistered, clsId);
-                        clsIdRegistration = new ClsIdRegistration(clsId, progIdRegistered);
+                        if (OperatingSystem.IsWindows())
+                        {
+                            singletonClassFactoryRegistration = new SingletonClassFactoryRegistration(rtdServer, clsId);
+                            progIdRegistration = new ProgIdRegistration(progIdRegistered, clsId);
+                            clsIdRegistration = new ClsIdRegistration(clsId, progIdRegistered);
+                        }
+                        else
+                        {
+                            // Linux (dc-5rwgm): no registry or class factory. The server object is offered under the fresh ProgId
+                            // to the host, which takes it through DnaCalcRtdCreate during the xlfRtd call below (LinuxRtd).
+                            LinuxRtd.Offer(progIdRegistered, rtdServer);
+                        }
                         {
                             // Mark as loaded - ServerTerminate in the wrapper will remove.
                             loadedRtdServers[progId] = progIdRegistered;
@@ -190,7 +199,15 @@ namespace ExcelDna.Integration.Rtd
                     using (clsIdRegistration)
                     {
                         Debug.Print("### About to call TryCallRTD " + progId);
-                        tryCallRTDResult = TryCallRTD(out result, progIdRegistered, null, topics);
+                        try
+                        {
+                            tryCallRTDResult = TryCallRTD(out result, progIdRegistered, null, topics);
+                        }
+                        finally
+                        {
+                            // As the registrations above: only this call may create the server under the fresh ProgId.
+                            if (!OperatingSystem.IsWindows()) LinuxRtd.Withdraw(progIdRegistered);
+                        }
                     }
                 }
             }

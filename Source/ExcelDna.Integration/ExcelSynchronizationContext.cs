@@ -51,28 +51,33 @@ namespace ExcelDna.Integration
             else
             {
                 PoolMacroQueue.Register(isAutoOpen);
-                Logger.Initialization.Info("SynchronizationManager - not installed (no Excel message loop on this platform)");
+                Rtd.LinuxRtd.Register(isAutoOpen);
+                Logger.Initialization.Info("SynchronizationManager - no Excel message loop on this platform; RTD " + (Rtd.LinuxRtd.Available ? "through the host's DnaCalcRtd exports" : "not available"));
             }
         }
 
         internal static void Uninstall()
         {
             if (Available) Win32SynchronizationManager.Uninstall();
-            else PoolMacroQueue.Unregister();
+            else
+            {
+                PoolMacroQueue.Unregister();
+                Rtd.LinuxRtd.Unregister();
+            }
         }
 
         // Linux (dc-viod1): QueueAsMacro needs no Excel message loop here. Queued actions run one at a time, in order, on a pool
         // thread, outside any Excel macro context (the C API has no command frame to run them in, so XlCall from an action refuses).
-        // RTD (IsInstalled) stays unavailable.
+        // RTD runs without COM when the host drives the add-in's servers through its DnaCalcRtd exports (dc-5rwgm, LinuxRtd).
         internal static void QueueAsMacro(SendOrPostCallback d, object state)
         {
             if (Available) RunMacroSynchronization.RunAsMacroAsync(d, state);
             else PoolMacroQueue.Post(d, state);
         }
 
-        internal static bool IsInstalled { get { return Available && Win32SynchronizationManager.IsInstalled; } }
+        internal static bool IsInstalled { get { return Available ? Win32SynchronizationManager.IsInstalled : Rtd.LinuxRtd.Available; } }
 
-        internal static RtdUpdateSynchronization RtdUpdateSynchronization { get { return Available ? Win32SynchronizationManager.RtdUpdateSynchronization : null; } }
+        internal static RtdUpdateSynchronization RtdUpdateSynchronization { get { return Available ? Win32SynchronizationManager.RtdUpdateSynchronization : Rtd.LinuxRtd.UpdateSynchronization; } }
 
         internal static RunMacroSynchronization RunMacroSynchronization { get { return Available ? Win32SynchronizationManager.RunMacroSynchronization : null; } }
     }
@@ -246,7 +251,9 @@ namespace ExcelDna.Integration
 
     internal class RtdUpdateSynchronization
     {
-        SynchronizationWindow _syncWindow;
+        // A SynchronizationWindow (a WinForms NativeWindow), or null on Linux. Typed object so that loading this class needs no
+        // System.Windows.Forms where it does not exist (dc-5rwgm).
+        readonly object _syncWindow;
 
         // We'll use the Key collection of a Dictionary as a HashSet (which is not available on .NET 2.0).
         readonly Dictionary<IRTDUpdateEvent, object> _registeredRtdUpdates = new Dictionary<IRTDUpdateEvent, object>();
@@ -258,31 +265,56 @@ namespace ExcelDna.Integration
             _syncWindow = syncWindow;
         }
 
+        // Linux (dc-5rwgm): no window. The host's update callback only records the notice (any thread may call it) and the
+        // host calls RefreshData on its own thread, so UpdateNotify goes to the callback at once.
+        internal static RtdUpdateSynchronization CreateDirect()
+        {
+            return new RtdUpdateSynchronization();
+        }
+
+        RtdUpdateSynchronization()
+        {
+        }
+
         // Support for pushing UpdateNotify onto the main thread.
         // RTD server may be alive or now - here we don't worry.
         // We assume UpdateNotify is not called too often here (need RTD server to be careful).
         public void UpdateNotify(IRTDUpdateEvent updateEvent)
         {
             Debug.WriteLine($"[{DateTime.Now:HH:mm:ss.f}] RtdUpdateSynchronization.UpdateNotify");
+            if (_syncWindow == null)
+            {
+                // Only servers still registered (started, not terminated) notify; the caller holds that server's lock.
+                bool registered;
+                lock (_lockObject) { registered = _registeredRtdUpdates.ContainsKey(updateEvent); }
+                if (registered) updateEvent.UpdateNotify();
+                return;
+            }
             lock (_lockObject)
             {
                 _pendingRtdUpdates[updateEvent] = null;
-                _syncWindow.PostUpdateNotify();
+                PostToWindow();
             }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void PostToWindow()
+        {
+            ((SynchronizationWindow)_syncWindow).PostUpdateNotify();
         }
 
         // Should only be called from the RTD server ServerStart
         // Keeps track of the 'alive' RTD servers.
         public void RegisterUpdateNotify(IRTDUpdateEvent updateEvent)
         {
-            _registeredRtdUpdates[updateEvent] = null;
+            lock (_lockObject) { _registeredRtdUpdates[updateEvent] = null; }
         }
 
         // Should be called from the RTD server ServerTerminate
         // This doesn't really solve the problem of another thread calling UpdateNotify after ServerTerminate....?
         public void DeregisterUpdateNotify(IRTDUpdateEvent updateEvent)
         {
-            _registeredRtdUpdates.Remove(updateEvent);
+            lock (_lockObject) { _registeredRtdUpdates.Remove(updateEvent); }
         }
 
         // Runs on the main thread.

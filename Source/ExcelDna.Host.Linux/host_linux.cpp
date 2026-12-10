@@ -452,4 +452,45 @@ EXPORT LPXLOPER12 RegistrationInfo(LPXLOPER12 param)
 EXPORT void CalculationCanceled() { if (EnsureInitialized() && pExportInfo->pCalculationCanceled) pExportInfo->pCalculationCanceled(); }
 EXPORT void CalculationEnded() { if (EnsureInitialized() && pExportInfo->pCalculationEnded) pExportInfo->pCalculationEnded(); }
 
+// ---- RTD servers without COM (DNA Calc dc-5rwgm) ----
+// The host drives the add-in's RTD servers through these exports (calc_xll_host::rtd documents the ABI): it creates the
+// server for a ProgID, then calls it as Excel calls an IRtdServer, and hands it the update callbacks at ServerStart. The
+// managed side (ExcelDna.Integration LinuxRtd) fills the table at xlAutoOpen; until then nothing is served.
+struct DnaCalcRtdValue { int32_t vt; int32_t reserved; double number; const char16_t* text; int32_t length; int32_t reserved2; };
+typedef int32_t (*DnaCalcRtdSink)(void* context, int32_t status, int32_t topic, const DnaCalcRtdValue* value);
+struct DnaCalcRtdEvents;
+struct DnaCalcRtdManaged
+{
+	int64_t (*create)(const char16_t* progId);
+	int32_t (*serverStart)(int64_t server, const DnaCalcRtdEvents* events, int32_t* started);
+	int32_t (*connectData)(int64_t server, int32_t topic, const char16_t* const* strings, int32_t count, DnaCalcRtdSink sink, void* context);
+	int32_t (*refreshData)(int64_t server, DnaCalcRtdSink sink, void* context, int32_t* count);
+	int32_t (*disconnectData)(int64_t server, int32_t topic);
+	int32_t (*heartbeat)(int64_t server, int32_t* alive);
+	int32_t (*serverTerminate)(int64_t server);
+};
+static DnaCalcRtdManaged rtdManaged = {};
+static int32_t rtdHostVersion = 0;
+static const int32_t RTD_E_UNEXPECTED = (int32_t)0x8000FFFF;
+
+// The host serves RTD through the exports below (version 1); called before xlAutoOpen.
+EXPORT void DnaCalcBindRtd(int32_t version) { rtdHostVersion = version; }
+// The managed side asks whether the host drives RTD, and gives its table.
+EXPORT int32_t DnaCalcRtdHostVersion() { return rtdHostVersion; }
+EXPORT void DnaCalcSetRtdManaged(const DnaCalcRtdManaged* table) { rtdManaged = table ? *table : DnaCalcRtdManaged{}; }
+
+EXPORT int64_t DnaCalcRtdCreate(const char16_t* progId) { return rtdManaged.create ? rtdManaged.create(progId) : 0; }
+EXPORT int32_t DnaCalcRtdServerStart(int64_t server, const DnaCalcRtdEvents* events, int32_t* started)
+{ return rtdManaged.serverStart ? rtdManaged.serverStart(server, events, started) : RTD_E_UNEXPECTED; }
+EXPORT int32_t DnaCalcRtdConnectData(int64_t server, int32_t topic, const char16_t* const* strings, int32_t count, DnaCalcRtdSink sink, void* context)
+{ return rtdManaged.connectData ? rtdManaged.connectData(server, topic, strings, count, sink, context) : RTD_E_UNEXPECTED; }
+EXPORT int32_t DnaCalcRtdRefreshData(int64_t server, DnaCalcRtdSink sink, void* context, int32_t* count)
+{ return rtdManaged.refreshData ? rtdManaged.refreshData(server, sink, context, count) : RTD_E_UNEXPECTED; }
+EXPORT int32_t DnaCalcRtdDisconnectData(int64_t server, int32_t topic)
+{ return rtdManaged.disconnectData ? rtdManaged.disconnectData(server, topic) : RTD_E_UNEXPECTED; }
+EXPORT int32_t DnaCalcRtdHeartbeat(int64_t server, int32_t* alive)
+{ return rtdManaged.heartbeat ? rtdManaged.heartbeat(server, alive) : RTD_E_UNEXPECTED; }
+EXPORT int32_t DnaCalcRtdServerTerminate(int64_t server)
+{ return rtdManaged.serverTerminate ? rtdManaged.serverTerminate(server) : RTD_E_UNEXPECTED; }
+
 } // extern "C"
