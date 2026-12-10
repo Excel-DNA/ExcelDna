@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -99,7 +100,7 @@ static void InitPaths();
 // ---- the .dna file beside the .xll (the Windows host's dnainfo.cpp: root tag attributes only) ----
 struct DnaHeader
 {
-	std::string name, runtimeVersion, rollForward, runtimeFrameworkVersion, customRuntimeConfiguration;
+	std::string name, runtimeVersion, rollForward, runtimeFrameworkVersion, customRuntimeConfiguration, disableAssemblyContextUnload;
 	bool found = false;
 };
 
@@ -146,6 +147,7 @@ static const DnaHeader& dnaHeader()
 	attributeValue(root, "RollForward", header.rollForward);
 	attributeValue(root, "RuntimeFrameworkVersion", header.runtimeFrameworkVersion);
 	attributeValue(root, "CustomRuntimeConfiguration", header.customRuntimeConfiguration);
+	attributeValue(root, "DisableAssemblyContextUnload", header.disableAssemblyContextUnload);
 	return header;
 }
 
@@ -251,7 +253,16 @@ static void InitPaths()
 }
 
 // Load CoreCLR and return the managed load_assembly_and_get_function_pointer.
+static load_assembly_and_get_function_pointer_fn loadAssembly = nullptr;
+static load_assembly_and_get_function_pointer_fn getLoadAssemblyOnce();
+// The runtime is started once per process; a reload reuses its delegate.
 static load_assembly_and_get_function_pointer_fn getLoadAssembly()
+{
+	if (!loadAssembly) loadAssembly = getLoadAssemblyOnce();
+	return loadAssembly;
+}
+
+static load_assembly_and_get_function_pointer_fn getLoadAssemblyOnce()
 {
 	std::string fxr = findHostfxr();
 	if (fxr.empty()) { ShowHostError(".NET runtime not found: install .NET 6 or later or set DOTNET_ROOT."); return nullptr; }
@@ -322,7 +333,11 @@ static bool loadAndRun(XlAddInExportInfo* info)
 	}
 	std::string temp = TempDirPath();
 	// The module handle has no meaning off Windows (it addresses PE resources); managed code reads add-in files from disk.
-	return initialize(info, nullptr, (void*)xllPath.c_str(), 1, (void*)temp.c_str()) != 0;
+	// As the Windows host: the add-in's load context is collectible unless the .dna says DisableAssemblyContextUnload="true",
+	// so a reload (Add-in Manager off and on) releases the previous one (DNA Calc dc-v6uj1).
+	const std::string& disable = dnaHeader().disableAssemblyContextUnload;
+	unsigned char keep = strcasecmp(disable.c_str(), "true") == 0 ? 1 : 0;
+	return initialize(info, nullptr, (void*)xllPath.c_str(), keep, (void*)temp.c_str()) != 0;
 }
 
 // LPenHelper reaches XLCALL32.DLL for formula-info (xlfFormulaInfo) on Windows; there is none here, so it reports failure.
@@ -337,6 +352,17 @@ static XlAddInExportInfo* CreateExportInfo()
 	info->ThunkTableLength = EXPORT_COUNT;
 	info->ThunkTable = thunks;
 	return info;
+}
+
+// After the add-in is removed and closed its managed side has unloaded: the export table's delegates are gone. Forget
+// them, as the Windows host's Uninitialize does, so the next xlAutoOpen loads the managed side afresh (DNA Calc dc-v6uj1).
+extern "C" { static void ForgetRtdManaged(); }
+
+static void Uninitialize()
+{
+	delete pExportInfo;
+	pExportInfo = nullptr;
+	for (int i = 0; i < EXPORT_COUNT; i++) thunks[i] = nullptr;
 }
 
 static bool EnsureInitialized()
@@ -391,8 +417,15 @@ EXPORT short xlAutoClose()
 	if (EnsureInitialized() && pExportInfo->pXlAutoClose)
 	{
 		result = pExportInfo->pXlAutoClose();
-		// CoreCLR cannot be unloaded and the library is linked -z nodelete: the add-in stays resident, as in the Windows host.
-		if (removed) autoOpened = false;
+		// CoreCLR cannot be unloaded and the library is linked -z nodelete: the runtime stays resident, as in the Windows host,
+		// while the add-in's managed side is released and loaded again by the next xlAutoOpen.
+		if (removed)
+		{
+			// The managed RTD table belongs to the released side too.
+			ForgetRtdManaged();
+			Uninitialize();
+			autoOpened = false;
+		}
 	}
 	return result;
 }
@@ -470,6 +503,7 @@ struct DnaCalcRtdManaged
 	int32_t (*serverTerminate)(int64_t server);
 };
 static DnaCalcRtdManaged rtdManaged = {};
+static void ForgetRtdManaged() { rtdManaged = {}; }
 static int32_t rtdHostVersion = 0;
 static const int32_t RTD_E_UNEXPECTED = (int32_t)0x8000FFFF;
 
