@@ -25,7 +25,9 @@
     <ItemGroup>
       <_ExcelDnaLinuxPack Include="$(ExcelDnaLinuxManaged)/ExcelDna.ManagedHost.dll;$(ExcelDnaLinuxManaged)/ExcelDna.Loader.dll;$(ExcelDnaLinuxManaged)/ExcelDna.Integration.dll" />
       <_ExcelDnaLinuxPack Include="$(OutDir)$(AssemblyName).dll" />
-      <_ExcelDnaLinuxDependency Include="@(ReferenceCopyLocalPaths)" Condition="'$(ExcelDnaLinuxPackDependencies)' == 'true' And '%(Extension)' == '.dll' And '%(Filename)' != 'ExcelDna.Integration'" />
+      <!-- Satellite resource assemblies (culture subfolders, e.g. FSharp.Core.resources.dll in each language) stay out: the
+           packed file holds one flat set of assemblies. -->
+      <_ExcelDnaLinuxDependency Include="@(ReferenceCopyLocalPaths)" Condition="'$(ExcelDnaLinuxPackDependencies)' == 'true' And '%(Extension)' == '.dll' And '%(Filename)' != 'ExcelDna.Integration' And '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
       <_ExcelDnaLinuxPack Include="@(_ExcelDnaLinuxDependency)" />
       <_ExcelDnaLinuxPack Include="$(ExcelDnaLinuxDna)" />
     </ItemGroup>
