@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <None Include="..\..\Source\ExcelDna.Host.Linux\ExcelDna.AddIn.Linux.targets" Pack="true" PackagePath="build\ExcelDna.AddIn.Linux.targets" />
+    <None Include="..\..\Source\ExcelDna.Host.Linux\ExcelDna.AddIn.Linux.props" Pack="true" PackagePath="build\ExcelDna.AddIn.Linux.props" />
     <None Include="$(ExcelDnaLinuxBuild)/ExcelDna.Host.Linux.so" Pack="true" PackagePath="runtimes/linux-x64/native/ExcelDna.Host.Linux.so" />
     <None Include="$(ExcelDnaLinuxBuild)/managed/ExcelDna.ManagedHost.dll;$(ExcelDnaLinuxBuild)/managed/ExcelDna.Loader.dll;$(ExcelDnaLinuxBuild)/managed/ExcelDna.Integration.dll" Pack="true" PackagePath="tools" />
     <None Include="$(ExcelDnaLinuxBuild)/tasks/ExcelDna.AddIn.Tasks.Linux.dll" Pack="true" PackagePath="tools/tasks" />

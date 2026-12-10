@@ -26,6 +26,8 @@ namespace ExcelDna.Integration.Rtd
         static readonly object _lock = new object();
         // ProgId (case-insensitive, as COM's) -> server object offered by TryRTD and not yet taken by the host.
         static readonly Dictionary<string, IRtdServer> _offered = new Dictionary<string, IRtdServer>(StringComparer.OrdinalIgnoreCase);
+        // ProgId -> RTD server class registered through ComServer.DllRegisterServer (the registry's part on Windows).
+        static readonly Dictionary<string, Type> _classes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
         // Server handle -> server object the host created.
         static readonly Dictionary<long, IRtdServer> _servers = new Dictionary<long, IRtdServer>();
         static long _nextHandle;
@@ -141,6 +143,18 @@ namespace ExcelDna.Integration.Rtd
             lock (_lock) { _offered[progId] = rtdServer; }
         }
 
+        internal static void RegisterClass(string progId, Type type)
+        {
+            if (progId == null || type == null) return;
+            lock (_lock) { _classes[progId] = type; }
+        }
+
+        internal static void UnregisterClass(string progId)
+        {
+            if (progId == null) return;
+            lock (_lock) { _classes.Remove(progId); }
+        }
+
         internal static void Withdraw(string progId)
         {
             lock (_lock) { _offered.Remove(progId); }
@@ -166,11 +180,23 @@ namespace ExcelDna.Integration.Rtd
             try
             {
                 string progId = Marshal.PtrToStringUni(progIdPointer);
+                Type registered = null;
+                IRtdServer server = null;
                 lock (_lock)
                 {
-                    IRtdServer server;
-                    if (progId == null || !_offered.TryGetValue(progId, out server)) return 0;
-                    _offered.Remove(progId);
+                    if (progId == null) return 0;
+                    if (_offered.TryGetValue(progId, out server)) _offered.Remove(progId);
+                    else if (!_classes.TryGetValue(progId, out registered)) return 0;
+                }
+                if (server == null)
+                {
+                    // A registered class, created as COM creates it from its ProgId: one new instance per server start.
+                    object instance;
+                    using (XlCall.Suspend()) { instance = Activator.CreateInstance(registered); }
+                    server = instance as IRtdServer ?? new RtdServerWrapper(instance, progId);
+                }
+                lock (_lock)
+                {
                     long handle = ++_nextHandle;
                     _servers[handle] = server;
                     return handle;

@@ -58,6 +58,14 @@ namespace ExcelDna.ComInterop
         // This may also be called by an add-in wanting to register programmatically (e.g. in AutoOpen)
         public static HRESULT DllRegisterServer()
         {
+            // Linux (dc-5rwgm): no registry. The add-in's RTD server classes are registered with the host session instead, so a
+            // worksheet RTD("ProgId",,...) reaches them as Excel reaches a registered class (LinuxRtd); other classes need COM.
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (ExcelComClassType comClass in registeredComClassTypes)
+                    if (comClass.IsRtdServer) ExcelDna.Integration.Rtd.LinuxRtd.RegisterClass(comClass.ProgId, comClass.Type);
+                return ComAPI.S_OK;
+            }
             foreach (ExcelComClassType comClass in registeredComClassTypes)
             {
                 // TODO: Look for [ComRegisterFunction]
@@ -69,6 +77,12 @@ namespace ExcelDna.ComInterop
         // This may also be called by an add-in wanting to unregister programmatically
         public static HRESULT DllUnregisterServer()
         {
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (ExcelComClassType comClass in registeredComClassTypes)
+                    if (comClass.IsRtdServer) ExcelDna.Integration.Rtd.LinuxRtd.UnregisterClass(comClass.ProgId);
+                return ComAPI.S_OK;
+            }
             foreach (ExcelComClassType comClass in registeredComClassTypes)
             {
                 comClass.UnregisterServer();

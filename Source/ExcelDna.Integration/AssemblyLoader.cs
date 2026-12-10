@@ -401,9 +401,20 @@ namespace ExcelDna.Integration
 
         // DOCUMENT: We register ComVisible types that
         //           (implement IRtdServer OR are in ExternalLibraries marked ComServer='true'
+        // Linux (dc-5rwgm): Marshal.IsTypeVisibleFromCom answers false where the runtime has no COM interop; the same rule from
+        // the attributes: a public type, [ComVisible] on the type, else on its assembly, else visible.
+        static bool IsTypeVisibleFromCom(Type type)
+        {
+            if (OperatingSystem.IsWindows()) return Marshal.IsTypeVisibleFromCom(type);
+            if (!type.IsVisible) return false;
+            ComVisibleAttribute visible = (ComVisibleAttribute)Attribute.GetCustomAttribute(type, typeof(ComVisibleAttribute), false)
+                                       ?? (ComVisibleAttribute)Attribute.GetCustomAttribute(type.Assembly, typeof(ComVisibleAttribute));
+            return visible == null || visible.Value;
+        }
+
         static private void GetComClassTypes(ExportedAssembly assembly, Type type, object[] attributes, bool isRtdServer, List<ExcelComClassType> comClassTypes)
         {
-            if (!Marshal.IsTypeVisibleFromCom(type))
+            if (!IsTypeVisibleFromCom(type))
             {
                 return;
             }

@@ -1,0 +1,7 @@
+<Project>
+  <!-- Excel-DNA on Linux (dc-5rwgm): as ExcelDna.AddIn.props on Windows, an add-in is a dynamically loaded component, so the
+       build copies its NuGet dependencies beside it and the packing step (ExcelDna.AddIn.Linux.targets) packs them. -->
+  <PropertyGroup>
+    <EnableDynamicLoading Condition="'$(EnableDynamicLoading)' == ''">true</EnableDynamicLoading>
+  </PropertyGroup>
+</Project>
