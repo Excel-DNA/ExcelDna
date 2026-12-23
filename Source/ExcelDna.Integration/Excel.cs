@@ -234,7 +234,7 @@ namespace ExcelDna.Integration
             {
 #if !NETFRAMEWORK
                 // A host without COM (DNA Calc on Linux): the late-bound members served through the C API (dc-vl3jc).
-                if (!OperatingSystem.IsWindows()) return CApiApplication.Instance;
+                if (!OperatingSystem.IsWindows()) return CApiApplication.Library ?? CApiApplication.Instance;
 #endif
                 return (Microsoft.Office.Interop.Excel.Application)ApplicationObject;
             }

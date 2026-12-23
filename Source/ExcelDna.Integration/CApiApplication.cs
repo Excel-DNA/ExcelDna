@@ -4,6 +4,8 @@
 #if !NETFRAMEWORK
 using System;
 using System.Globalization;
+using System.IO;
+using System.Reflection;
 
 namespace ExcelDna.Integration
 {
@@ -15,6 +17,24 @@ namespace ExcelDna.Integration
     public sealed class CApiApplication
     {
         internal static readonly CApiApplication Instance = new CApiApplication();
+
+        /// <summary>The Application of the host's own object model library, when the add-in refers to one: the same classes
+        /// and names as Microsoft.Office.Interop.Excel, so that a macro's source stays as it is.</summary>
+        internal static object Library => _library.Value;
+
+        static readonly Lazy<object> _library = new Lazy<object>(() =>
+        {
+            const string name = "DnaCalc.Excel";
+            // It is loaded already when the add-in has used one of its types.
+            Assembly library = Array.Find(AppDomain.CurrentDomain.GetAssemblies(), one => one.GetName().Name == name);
+            if (library == null)
+            {
+                try { library = Assembly.Load(new AssemblyName(name)); }
+                catch (IOException) { return null; }
+            }
+            Func<int, object[], object> excel = XlCall.Excel;
+            return library.GetType("Microsoft.Office.Interop.Excel.Application", true).GetMethod("Connect").Invoke(null, new object[] { excel });
+        });
 
         CApiApplication() { }
 

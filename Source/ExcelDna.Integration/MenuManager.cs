@@ -22,6 +22,10 @@ namespace ExcelDna.Integration
         static IMenuManager _menuManager;
         static MenuManager()
         {
+#if !NETFRAMEWORK
+            // A host without COM (DNA Calc) has no menus or Add-ins tab: a person runs a command from its Add-ins window.
+            if (!OperatingSystem.IsWindows()) return;
+#endif
             if (ExcelDnaUtil.SafeIsExcelVersionPre15)
             {
                 _menuManager = new ExcelPre15MenuManager();
@@ -35,12 +39,12 @@ namespace ExcelDna.Integration
         // These methods are called from the Loader in XlRegistration via IntegrationHelpers
         internal static void AddCommandMenu(string commandName, string menuName, string menuText, string description, string shortCut, string helpTopic)
         {
-            _menuManager.AddCommandMenu(commandName, menuName, menuText, description, shortCut, helpTopic);
+            _menuManager?.AddCommandMenu(commandName, menuName, menuText, description, shortCut, helpTopic);
         }
 
         internal static void RemoveCommandMenus()
         {
-            _menuManager.RemoveCommandMenus();
+            _menuManager?.RemoveCommandMenus();
         }
     }
 
