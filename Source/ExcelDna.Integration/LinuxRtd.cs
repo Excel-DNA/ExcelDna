@@ -193,7 +193,11 @@ namespace ExcelDna.Integration.Rtd
                     // A registered class, created as COM creates it from its ProgId: one new instance per server start.
                     object instance;
                     using (XlCall.Suspend()) { instance = Activator.CreateInstance(registered); }
+#if COM_GENERATED
+                    server = (IRtdServer)instance;
+#else
                     server = instance as IRtdServer ?? new RtdServerWrapper(instance, progId);
+#endif
                 }
                 lock (_lock)
                 {
