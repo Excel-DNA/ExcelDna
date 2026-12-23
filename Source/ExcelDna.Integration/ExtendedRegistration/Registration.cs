@@ -44,12 +44,20 @@ namespace ExcelDna.Integration.ExtendedRegistration
                 .UpdateRegistrationsForRangeParameters()
                 .ProcessFunctionProcessors(configuration.ExcelFunctionProcessors, conversionConfig)
                 .ProcessParameterConversions(conversionConfig)
-                .ProcessAsyncRegistrations(nativeAsyncIfAvailable: false)
+                .ProcessAsyncRegistrations(nativeAsyncIfAvailable: InBrowser)
                 .ProcessParamsRegistrations()
                 .ProcessObjectHandles()
                 .ProcessFunctionExecutionHandlers(functionHandlerConfig)
                 ;
         }
+
+        // The default, RTD, needs a COM server and a window's message queue. A browser host has neither, and takes
+        // the asynchronous return of the C API.
+#if NET5_0_OR_GREATER
+        static bool InBrowser => OperatingSystem.IsBrowser();
+#else
+        static bool InBrowser => false;
+#endif
 
         private static ParameterConversionConfiguration GetParameterConversionConfig(IEnumerable<ExcelParameterConversion> parameterConversions, IEnumerable<ExcelReturnConversion> returnConversions)
         {

@@ -38,7 +38,12 @@ namespace ExcelDna.Registration
         {
             // Decide whether Tasks should be using native async
             bool useNativeAsync = nativeAsyncIfAvailable && ExcelDnaUtil.ExcelVersion >= 14.0;
+            // A browser host raises no calculation events, so there a function's CancellationToken is never signalled.
+#if NET5_0_OR_GREATER
+            if (useNativeAsync && !OperatingSystem.IsBrowser()) NativeAsyncTaskUtil.Initialize();
+#else
             if (useNativeAsync) NativeAsyncTaskUtil.Initialize();
+#endif
 
             foreach (var reg in registrations)
             {
@@ -64,6 +69,10 @@ namespace ExcelDna.Registration
                             reg.FunctionLambda = useNativeAsync ? WrapMethodNativeAsyncTask(reg.FunctionLambda)
                                                                 : WrapMethodRunTask(reg.FunctionLambda, reg.Return.CustomAttributes);
                         }
+
+                        // The handle is a parameter like the others: the conversions that follow look each one up.
+                        if (useNativeAsync)
+                            reg.ParameterRegistrations.Add(new ExcelDna.Registration.ExcelParameterRegistration(new ExcelArgumentAttribute { Name = "asyncHandle" }));
 
                         if (reg.FunctionAttribute is ExcelAsyncFunctionAttribute)
                             reg.FunctionAttribute = new ExcelFunctionAttribute(reg.FunctionAttribute);
