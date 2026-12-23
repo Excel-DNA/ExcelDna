@@ -1,0 +1,48 @@
+<Project>
+  <!-- Excel-DNA in a browser: after Build, publish the add-in with its .NET runtime as one .zip for a spreadsheet that runs
+       WebAssembly add-ins (DNA Calc's page). Import this from the add-in project. Properties:
+         ExcelDnaBrowserManaged    directory holding the net10.0 ExcelDna.Loader.dll and ExcelDna.Integration.dll
+         ExcelDnaBrowserDna        the add-in's .dna file (default $(MSBuildProjectName)-AddIn.dna when there is one; without
+                                   a file every public static function of the add-in's library is exported)
+         ExcelDnaBrowserFramework  the .NET version it runs on (default net10.0)
+         ExcelDnaBrowserTrim       leave out what the add-in cannot reach of the .NET libraries (default false). The add-in and
+                                   its packages stay whole; code that finds .NET types by name can break.
+       Output: $(OutDir)$(AssemblyName)-browser.zip -->
+  <PropertyGroup>
+    <ExcelDnaBrowserDna Condition="'$(ExcelDnaBrowserDna)' == '' And Exists('$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna')">$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna</ExcelDnaBrowserDna>
+    <ExcelDnaBrowserFramework Condition="'$(ExcelDnaBrowserFramework)' == ''">net10.0</ExcelDnaBrowserFramework>
+    <ExcelDnaBrowserTrim Condition="'$(ExcelDnaBrowserTrim)' == ''">false</ExcelDnaBrowserTrim>
+  </PropertyGroup>
+  <Target Name="ExcelDnaPublishBrowser" AfterTargets="Build" Condition="'$(ExcelDnaBrowserManaged)' != ''">
+    <PropertyGroup>
+      <_BrowserDir>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)browser/</_BrowserDir>
+      <_BrowserHost>$(_BrowserDir)ExcelDna.BrowserHost.csproj</_BrowserHost>
+      <_BrowserOut>$(_BrowserDir)out/</_BrowserOut>
+      <_BrowserPackage>$(_BrowserDir)package/</_BrowserPackage>
+      <_BrowserManaged>$([System.IO.Path]::GetFullPath('$(ExcelDnaBrowserManaged)'))</_BrowserManaged>
+      <_BrowserDefaultDna><![CDATA[<DnaLibrary Name="$(AssemblyName)" RuntimeVersion="v10.0" xmlns="http://schemas.excel-dna.net/addin/2020/07/dnalibrary"><ExternalLibrary Path="$(AssemblyName).dll" ExplicitExports="false" /></DnaLibrary>]]></_BrowserDefaultDna>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BrowserLibrary Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' And '%(Filename)' != 'ExcelDna.Integration' And '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
+      <_BrowserLibrary Include="$([System.IO.Path]::GetFullPath('$(TargetPath)'))" />
+      <_BrowserLibrary Include="$(_BrowserManaged)/ExcelDna.Loader.dll;$(_BrowserManaged)/ExcelDna.Integration.dll" />
+      <_BrowserLine Include="&lt;Project Sdk=&quot;Microsoft.NET.Sdk.WebAssembly&quot;&gt;&lt;PropertyGroup&gt;&lt;TargetFramework&gt;$(ExcelDnaBrowserFramework)&lt;/TargetFramework&gt;&lt;OutputType&gt;Exe&lt;/OutputType&gt;&lt;PublishTrimmed&gt;$(ExcelDnaBrowserTrim)&lt;/PublishTrimmed&gt;&lt;TrimMode&gt;partial&lt;/TrimMode&gt;&lt;AllowUnsafeBlocks&gt;true&lt;/AllowUnsafeBlocks&gt;&lt;WasmFingerprintAssets&gt;false&lt;/WasmFingerprintAssets&gt;&lt;CompressionEnabled&gt;false&lt;/CompressionEnabled&gt;&lt;DebugType&gt;none&lt;/DebugType&gt;&lt;NoWarn&gt;%24(NoWarn)%3BCA1416%3BMSB3277&lt;/NoWarn&gt;&lt;/PropertyGroup&gt;&lt;ItemGroup&gt;" />
+      <_BrowserLine Include="@(_BrowserLibrary->'&lt;Reference Include=&quot;%(Filename)&quot; HintPath=&quot;%(FullPath)&quot; /&gt;&lt;TrimmerRootAssembly Include=&quot;%(Filename)&quot; /&gt;')" />
+      <_BrowserLine Include="&lt;/ItemGroup&gt;&lt;/Project&gt;" />
+    </ItemGroup>
+    <MakeDir Directories="$(_BrowserDir)" />
+    <WriteLinesToFile File="$(_BrowserHost)" Lines="@(_BrowserLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_BrowserDir)Program.cs" Lines="class Program { static void Main() { } }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <MSBuild Projects="$(_BrowserHost)" Targets="Restore" Properties="Configuration=Release;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <RemoveDir Directories="$(_BrowserOut);$(_BrowserPackage)" />
+    <MSBuild Projects="$(_BrowserHost)" Targets="Publish" Properties="Configuration=Release;PublishDir=$(_BrowserOut)" RemoveProperties="TargetFramework;RuntimeIdentifier;OutDir;OutputPath" />
+    <ItemGroup>
+      <_BrowserFile Include="$(_BrowserOut)wwwroot/_framework/**/*" Exclude="$(_BrowserOut)wwwroot/_framework/**/*.map;$(_BrowserOut)wwwroot/_framework/**/*.symbols" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_BrowserFile)" DestinationFolder="$(_BrowserPackage)_framework/%(RecursiveDir)" />
+    <Copy Condition="'$(ExcelDnaBrowserDna)' != ''" SourceFiles="$(ExcelDnaBrowserDna)" DestinationFiles="$(_BrowserPackage)addin.dna" />
+    <WriteLinesToFile Condition="'$(ExcelDnaBrowserDna)' == ''" File="$(_BrowserPackage)addin.dna" Lines="$(_BrowserDefaultDna)" Overwrite="true" />
+    <ZipDirectory SourceDirectory="$(_BrowserPackage)" DestinationFile="$(OutDir)$(AssemblyName)-browser.zip" Overwrite="true" />
+    <Message Importance="high" Text="$(AssemblyName) for a browser -&gt; $([System.IO.Path]::GetFullPath('$(OutDir)$(AssemblyName)-browser.zip'))" />
+  </Target>
+</Project>

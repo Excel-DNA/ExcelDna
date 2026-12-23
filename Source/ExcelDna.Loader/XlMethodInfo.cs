@@ -250,6 +250,11 @@ namespace ExcelDna.Loader
                 }
             }
 
+#if BROWSER
+            if (OperatingSystem.IsBrowser())
+                xlMethodInfos.ForEach(XlDirectMarshal.SetDelegateAndFunctionPointer); // one thread
+            else
+#endif
             Parallel.ForEach(xlMethodInfos, xlmi => XlDirectMarshal.SetDelegateAndFunctionPointer(xlmi));
 
             return xlMethodInfos;

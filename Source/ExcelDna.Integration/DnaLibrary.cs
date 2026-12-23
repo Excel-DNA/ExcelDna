@@ -1,4 +1,4 @@
-//  Copyright (c) Govert van Drimmelen. All rights reserved.
+﻿//  Copyright (c) Govert van Drimmelen. All rights reserved.
 //  Excel-DNA is licensed under the zlib license. See LICENSE.txt for details.
 
 using System;
@@ -11,7 +11,7 @@ using System.Xml.Serialization;
 using System.Xml;
 using System.Drawing;
 
-#if USE_WINDOWS_FORMS
+#if DNA_FILES
 using ExcelDna.Serialization;
 #endif
 
@@ -574,7 +574,7 @@ namespace ExcelDna.Integration
 
         public static DnaLibrary LoadFrom(byte[] bytes, string pathResolveRoot)
         {
-#if USE_WINDOWS_FORMS
+#if DNA_FILES
             DnaLibrary dnaLibrary;
             XmlSerializer serializer = new DnaLibrarySerializer();
 
@@ -599,7 +599,7 @@ namespace ExcelDna.Integration
 
         public static DnaLibrary LoadFrom(string fileName)
         {
-#if USE_WINDOWS_FORMS
+#if DNA_FILES
             DnaLibrary dnaLibrary;
 
             if (!File.Exists(fileName))
@@ -629,7 +629,7 @@ namespace ExcelDna.Integration
 #endif
         }
 
-#if USE_WINDOWS_FORMS
+#if DNA_FILES
         public static void Save(string fileName, DnaLibrary dnaLibrary)
         {
             //			XmlSerializer serializer = new XmlSerializer(typeof(DnaLibrary));
@@ -643,7 +643,7 @@ namespace ExcelDna.Integration
 
         public static byte[] Save(DnaLibrary dnaLibrary)
         {
-#if USE_WINDOWS_FORMS
+#if DNA_FILES
             //			XmlSerializer serializer = new XmlSerializer(typeof(DnaLibrary));
             XmlSerializer serializer = new DnaLibrarySerializer();
             using (MemoryStream ms = new MemoryStream())

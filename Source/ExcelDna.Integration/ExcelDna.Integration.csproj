@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     
-    <TargetFrameworks>net462;net6.0-windows;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks>net462;net6.0-windows;net10.0;net10.0-windows</TargetFrameworks>
     
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
@@ -21,15 +21,25 @@
     <DefineConstants>$(DefineConstants);COM_GENERATED;AOT_COMPATIBLE</DefineConstants>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+  <!-- Off Windows (Linux, Mac, a browser): no Windows Forms, and the reflection-based registration of the .NET 6 build. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <DefineConstants>$(DefineConstants);DNA_FILES</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows' Or '$(TargetFramework)' == 'net10.0'">
     <Compile Remove="LogDisplay.cs" />
     <Compile Remove="LogDisplay.Designer.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <Compile Remove="DnaLibrarySerialization.cs" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' != 'net10.0-windows'">
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net10.0-windows' And '$(TargetFramework)' != 'net10.0'">
     <UseWindowsForms>true</UseWindowsForms>
-    <DefineConstants>$(DefineConstants);USE_WINDOWS_FORMS</DefineConstants>
+    <DefineConstants>$(DefineConstants);USE_WINDOWS_FORMS;DNA_FILES</DefineConstants>
   </PropertyGroup>
 
   <!-- Named delegate shapes are required by NativeAOT. Normal runtimes can
@@ -52,10 +62,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="ExcelDna.Interop" Version="15.0.1" />
+    <PackageReference Include="ExcelDna.Interop" Version="15.0.1" GeneratePathProperty="true" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+  <!-- The package has no library folder for a plain net10.0. Its types are embedded, so nothing of it is needed at run time. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Reference Include="$(PkgExcelDna_Interop)\lib\net6.0-windows7.0\*.dll" EmbedInteropTypes="true" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows' Or '$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.205">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

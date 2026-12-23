@@ -3,7 +3,7 @@
   <!-- Excel-DNA on Linux (dc-viod1): the MSBuild task that packs a Linux add-in. Its own small assembly: the Windows
        tasks assembly (ExcelDna.AddIn.Tasks) targets net6.0-windows and pulls in envdte and the PE resource packer. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework> <!-- the SDK's own MSBuild assemblies are net10; a NuGet build would reference Microsoft.Build.Utilities.Core 17.x on net8.0 -->
+    <TargetFramework>net$([System.Environment]::Version.Major).0</TargetFramework> <!-- the .NET version that runs this SDK, for which its own MSBuild assemblies are built; a NuGet build would reference Microsoft.Build.Utilities.Core 17.x on net8.0 -->
     <AssemblyName>ExcelDna.AddIn.Tasks.Linux</AssemblyName>
     <RootNamespace>ExcelDna.AddIn.Tasks.Linux</RootNamespace>
     <Nullable>disable</Nullable>

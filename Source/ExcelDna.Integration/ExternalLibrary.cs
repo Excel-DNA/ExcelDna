@@ -99,6 +99,15 @@ namespace ExcelDna.Integration
             try
             {
                 string realPath = Path;
+#if NET10_0_OR_GREATER
+                if (OperatingSystem.IsBrowser() && !Path.EndsWith(".DNA", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The publish step made the library part of the runtime's application: load it by its name.
+                    string file = Path.StartsWith("packed:") ? Path.Substring(7) : Path;
+                    list.Add(new ExportedAssembly(ExcelIntegration.LoadFromAssemblyPath(file), ExplicitExports, ExplicitRegistration, ComServer, false, null, dnaLibrary));
+                    return list;
+                }
+#endif
                 if (Path.StartsWith("packed:"))
                 {
                     // The ExternalLibrary is packed.

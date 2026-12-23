@@ -2,7 +2,7 @@
 
   <PropertyGroup>
 
-    <TargetFrameworks>net462;net6.0-windows;net10.0-windows</TargetFrameworks>
+    <TargetFrameworks>net462;net6.0-windows;net10.0;net10.0-windows</TargetFrameworks>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
     <AssemblyTitle>ExcelDna Managed Loader</AssemblyTitle>
@@ -16,6 +16,12 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
     <IsAotCompatible>true</IsAotCompatible>
     <DefineConstants>$(DefineConstants);USE_STATIC_REGISTRATION;AOT_COMPATIBLE</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Off Windows. In a browser the add-in is entered through BrowserAddIn, for want of native function pointers. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -142,6 +142,11 @@ namespace ExcelDna.Loader
             delegateHandles.Add(mi.DelegateHandle);
 
             int index = registeredMethods.Count;
+#if BROWSER
+            if (OperatingSystem.IsBrowser())
+                BrowserAddIn.SetProcedure(index, (Delegate)mi.DelegateHandle.Target);
+            else
+#endif
             XlAddIn.SetJump(index, mi.FunctionPointer);
             string exportedProcName = string.Format("f{0}", index);
 

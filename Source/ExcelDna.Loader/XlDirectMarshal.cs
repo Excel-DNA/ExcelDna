@@ -29,6 +29,10 @@ namespace ExcelDna.Loader
             //var xlDelegate = GetNativeDelegate(methodInfo);
             var xlDelegate = GetLazyDelegate(methodInfo);
             methodInfo.DelegateHandle = GCHandle.Alloc(xlDelegate);
+#if BROWSER
+            // A browser's runtime has no function pointers for delegates: the host calls through BrowserAddIn.
+            if (OperatingSystem.IsBrowser()) return;
+#endif
 #if USE_STATIC_REGISTRATION
             methodInfo.FunctionPointer = methodInfo.HasReturnType ?
                 Registration.StaticRegistration.DirectMarshalTypeAdapter.GetFunctionPointerForDelegate(xlDelegate, methodInfo.Parameters.Length) :

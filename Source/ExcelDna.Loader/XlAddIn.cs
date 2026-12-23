@@ -216,6 +216,30 @@ namespace ExcelDna.Loader
             return true;
         }
 
+#if BROWSER
+        // In a browser there is no native host to export through: see BrowserAddIn.
+        internal static bool InitializeBrowser(string file, Func<string, int, byte[]> getResourceBytes)
+        {
+            PathXll = file;
+            TempDirPath = Path.Combine(Path.GetTempPath(), "ExcelDna.Loader");
+            GetResourceBytes = getResourceBytes;
+            LoadAssemblyFromPath = BrowserAddIn.LoadAssembly;
+            LoadAssemblyFromBytes = (assembly, pdb) => Assembly.Load(assembly, pdb);
+            SetIntegrationTraceSource = _ => { };
+            xlCallVersion = 12;
+            try
+            {
+                IntegrationLoader.LoadIntegration();
+                return true;
+            }
+            catch (InvalidOperationException e)
+            {
+                Console.Error.WriteLine("XlAddIn: Initialize Error - Invalid ExcelIntegration version detected: " + e);
+                return false;
+            }
+        }
+
+#endif
         internal static unsafe void SetJump(int fi, IntPtr pfn)
         {
             if (fi >= 0 && fi < thunkTableLength)

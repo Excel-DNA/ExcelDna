@@ -1,0 +1,7 @@
+<Project>
+  <!-- As on Windows, an add-in is a dynamically loaded component: the build copies its packages' libraries beside it, and
+       ExcelDna.AddIn.Browser.targets publishes them with it. -->
+  <PropertyGroup>
+    <EnableDynamicLoading Condition="'$(EnableDynamicLoading)' == ''">true</EnableDynamicLoading>
+  </PropertyGroup>
+</Project>

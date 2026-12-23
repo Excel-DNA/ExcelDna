@@ -62,6 +62,15 @@ namespace ExcelDna.Loader
         {
             if (!_isInitialized)
             {
+#if BROWSER
+                if (OperatingSystem.IsBrowser())
+                {
+                    // There is no process to ask. The host answers as Excel 2016 and later do.
+                    _processMajorVersion = 16;
+                    _isInitialized = true;
+                    return;
+                }
+#endif
                 Process hostProcess = Process.GetCurrentProcess();
                 _isRunningOnCluster = !IsExcelHostProcess(hostProcess.ProcessName);
                 _processMajorVersion = hostProcess.MainModule.FileVersionInfo.FileMajorPart;

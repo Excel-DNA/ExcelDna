@@ -48,6 +48,10 @@ namespace ExcelDna.Integration
         internal static void Install(bool isAutoOpen)
         {
             if (Available) Win32SynchronizationManager.Install(isAutoOpen);
+#if NET10_0_OR_GREATER
+            // A browser's host has neither a doorbell for macros nor RTD exports to look for.
+            else if (OperatingSystem.IsBrowser()) Logger.Initialization.Info("SynchronizationManager - RTD and queued macros are not available in a browser");
+#endif
             else
             {
                 PoolMacroQueue.Register(isAutoOpen);
