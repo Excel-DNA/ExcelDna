@@ -7,11 +7,16 @@
          ExcelDnaBrowserFramework  the .NET version it runs on (default net10.0)
          ExcelDnaBrowserTrim       leave out what the add-in cannot reach of the .NET libraries (default false). The add-in and
                                    its packages stay whole; code that finds .NET types by name can break.
+       A library that needs more than a reference in a browser (its own project SDK, other settings) is given it with:
+         ExcelDnaBrowserSdk         the project SDK to publish with (default Microsoft.NET.Sdk.WebAssembly)
+         ExcelDnaBrowserProperties  more MSBuild properties for that project, as XML
+         ExcelDnaBrowserWithout     regular expression of the NuGet packages whose libraries that SDK brings itself
        Output: $(OutDir)$(AssemblyName)-browser.zip -->
   <PropertyGroup>
     <ExcelDnaBrowserDna Condition="'$(ExcelDnaBrowserDna)' == '' And Exists('$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna')">$(MSBuildProjectDirectory)/$(MSBuildProjectName)-AddIn.dna</ExcelDnaBrowserDna>
     <ExcelDnaBrowserFramework Condition="'$(ExcelDnaBrowserFramework)' == ''">net10.0</ExcelDnaBrowserFramework>
     <ExcelDnaBrowserTrim Condition="'$(ExcelDnaBrowserTrim)' == ''">false</ExcelDnaBrowserTrim>
+    <ExcelDnaBrowserSdk Condition="'$(ExcelDnaBrowserSdk)' == ''">Microsoft.NET.Sdk.WebAssembly</ExcelDnaBrowserSdk>
   </PropertyGroup>
   <Target Name="ExcelDnaPublishBrowser" AfterTargets="Build" Condition="'$(ExcelDnaBrowserManaged)' != ''">
     <PropertyGroup>
@@ -24,9 +29,10 @@
     </PropertyGroup>
     <ItemGroup>
       <_BrowserLibrary Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' And '%(Filename)' != 'ExcelDna.Integration' And '%(ReferenceCopyLocalPaths.DestinationSubDirectory)' == ''" />
+      <_BrowserLibrary Remove="@(_BrowserLibrary)" Condition="'$(ExcelDnaBrowserWithout)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch('%(_BrowserLibrary.NuGetPackageId)', '$(ExcelDnaBrowserWithout)'))" />
       <_BrowserLibrary Include="$([System.IO.Path]::GetFullPath('$(TargetPath)'))" />
       <_BrowserLibrary Include="$(_BrowserManaged)/ExcelDna.Loader.dll;$(_BrowserManaged)/ExcelDna.Integration.dll" />
-      <_BrowserLine Include="&lt;Project Sdk=&quot;Microsoft.NET.Sdk.WebAssembly&quot;&gt;&lt;PropertyGroup&gt;&lt;TargetFramework&gt;$(ExcelDnaBrowserFramework)&lt;/TargetFramework&gt;&lt;OutputType&gt;Exe&lt;/OutputType&gt;&lt;PublishTrimmed&gt;$(ExcelDnaBrowserTrim)&lt;/PublishTrimmed&gt;&lt;TrimMode&gt;partial&lt;/TrimMode&gt;&lt;AllowUnsafeBlocks&gt;true&lt;/AllowUnsafeBlocks&gt;&lt;WasmFingerprintAssets&gt;false&lt;/WasmFingerprintAssets&gt;&lt;CompressionEnabled&gt;false&lt;/CompressionEnabled&gt;&lt;DebugType&gt;none&lt;/DebugType&gt;&lt;NoWarn&gt;%24(NoWarn)%3BCA1416%3BMSB3277&lt;/NoWarn&gt;&lt;/PropertyGroup&gt;&lt;ItemGroup&gt;" />
+      <_BrowserLine Include="&lt;Project Sdk=&quot;$(ExcelDnaBrowserSdk)&quot;&gt;&lt;PropertyGroup&gt;$(ExcelDnaBrowserProperties)&lt;TargetFramework&gt;$(ExcelDnaBrowserFramework)&lt;/TargetFramework&gt;&lt;OutputType&gt;Exe&lt;/OutputType&gt;&lt;PublishTrimmed&gt;$(ExcelDnaBrowserTrim)&lt;/PublishTrimmed&gt;&lt;TrimMode&gt;partial&lt;/TrimMode&gt;&lt;AllowUnsafeBlocks&gt;true&lt;/AllowUnsafeBlocks&gt;&lt;WasmFingerprintAssets&gt;false&lt;/WasmFingerprintAssets&gt;&lt;CompressionEnabled&gt;false&lt;/CompressionEnabled&gt;&lt;DebugType&gt;none&lt;/DebugType&gt;&lt;NoWarn&gt;%24(NoWarn)%3BCA1416%3BMSB3277&lt;/NoWarn&gt;&lt;/PropertyGroup&gt;&lt;ItemGroup&gt;" />
       <_BrowserLine Include="@(_BrowserLibrary->'&lt;Reference Include=&quot;%(Filename)&quot; HintPath=&quot;%(FullPath)&quot; /&gt;&lt;TrimmerRootAssembly Include=&quot;%(Filename)&quot; /&gt;')" />
       <_BrowserLine Include="&lt;/ItemGroup&gt;&lt;/Project&gt;" />
     </ItemGroup>
