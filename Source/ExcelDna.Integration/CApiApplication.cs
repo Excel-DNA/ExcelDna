@@ -3,6 +3,7 @@
 
 #if !NETFRAMEWORK
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -35,6 +36,20 @@ namespace ExcelDna.Integration
             Func<int, object[], object> excel = XlCall.Excel;
             return library.GetType("Microsoft.Office.Interop.Excel.Application", true).GetMethod("Connect").Invoke(null, new object[] { excel });
         });
+
+        /// <summary>The library's events (Application.SheetChange and others) come in a command, which the host runs after they
+        /// have happened. Its name begins with an underscore, so that the host doesn't offer it to a person.</summary>
+        internal static void RegisterEvents()
+        {
+            if (OperatingSystem.IsWindows() || Library == null) return;
+            Type application = Library.GetType();
+            MethodInfo raise = application.GetMethod("RaiseEvents");
+            // A library from before it had events.
+            if (raise == null) return;
+            string name = "_" + ExcelDnaUtil.XllGuid.ToString("N") + "_Events";
+            application.GetProperty("EventCommand").SetValue(null, name);
+            ExcelIntegration.RegisterMethods(new List<MethodInfo> { raise }, new List<object> { new ExcelCommandAttribute { Name = name } }, new List<List<object>> { new List<object>() });
+        }
 
         CApiApplication() { }
 
