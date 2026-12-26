@@ -762,7 +762,7 @@ namespace ExcelDna.Integration
         {
             MaxRows = 1048576,
             MaxColumns = 16384,
-            MaxArguments = 256,
+            MaxArguments = 255,
             MaxStringLength = 32767
         };
         public static ExcelLimits ExcelLimits => _xlLimits;
